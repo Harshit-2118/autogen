@@ -2,7 +2,7 @@ import asyncio
 import json
 import logging
 import os
-from typing import List, Sequence
+from typing import Any, List, Sequence
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -17,13 +17,49 @@ from autogen_core.models import (
     UserMessage,
 )
 from autogen_core.models._types import LLMMessage
-from autogen_core.tools import FunctionTool
+from autogen_core.tools import FunctionTool, ToolSchema
+
 from autogen_ext.models.anthropic import (
     AnthropicBedrockChatCompletionClient,
     AnthropicChatCompletionClient,
     BaseAnthropicChatCompletionClient,
     BedrockInfo,
 )
+from autogen_ext.models.anthropic._anthropic_client import convert_tools
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        {"type": "object", "properties": {}, "additionalProperties": False},
+        {
+            "type": "object",
+            "properties": {"value": {"$ref": "#/$defs/Value"}},
+            "$defs": {"Value": {"type": "string", "enum": ["first", "second"]}},
+        },
+        {
+            "type": "object",
+            "properties": {"value": {"$ref": "#/definitions/Value"}},
+            "definitions": {"Value": {"type": "integer", "minimum": 1}},
+        },
+        {"type": "object", "properties": {}, "minProperties": 1, "maxProperties": 2},
+        {"properties": {}, "additionalProperties": {"type": "string"}},
+    ],
+)
+def test_convert_tools_preserves_parameter_schema(parameters: dict[str, Any]) -> None:
+    original = json.loads(json.dumps(parameters))
+    converted = convert_tools([{"name": "lookup", "description": "Look up a value", "parameters": parameters}])
+    assert converted[0]["input_schema"] == {"type": "object", **parameters}
+    assert parameters == original
+
+
+@pytest.mark.parametrize("parameters", [None, {}, {"properties": {}}, {"type": "object", "required": []}])
+def test_convert_tools_parameter_schema_defaults(parameters: dict[str, Any] | None) -> None:
+    schema: ToolSchema = {"name": "lookup", "description": "Look up a value"}
+    if parameters is not None:
+        schema["parameters"] = parameters
+    converted = convert_tools([schema])
+    assert converted[0]["input_schema"] == ({} if parameters is None else {"type": "object", **parameters})
 
 
 def _pass_function(input: str) -> str:

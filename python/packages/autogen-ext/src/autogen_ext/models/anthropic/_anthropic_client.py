@@ -329,21 +329,8 @@ def convert_tools(tools: Sequence[Tool | ToolSchema]) -> List[ToolParam]:
         # Convert parameters to match Anthropic's schema format
         tool_params: Dict[str, Any] = {}
         if "parameters" in tool_schema:
-            params = tool_schema["parameters"]
-
-            # Transfer properties
-            if "properties" in params:
-                tool_params["properties"] = params["properties"]
-
-            # Transfer required fields
-            if "required" in params:
-                tool_params["required"] = params["required"]
-
-            # Handle schema type
-            if "type" in params:
-                tool_params["type"] = params["type"]
-            else:
-                tool_params["type"] = "object"
+            tool_params = tool_schema["parameters"].copy()
+            tool_params.setdefault("type", "object")
 
         result.append(
             ToolParam(
